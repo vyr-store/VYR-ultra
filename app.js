@@ -30,7 +30,12 @@ if(inApp){
  $('inapp').classList.remove('hidden');
 }
 
-let src=null,job=null;
+let src=null,job=null,selection=0,previewURL=null,downloadURL=null,timer=null,started=0;
+const finishTimer=()=>{clearInterval(timer);timer=null;$('cancelJob').hidden=true};
+const resetExtras=()=>{finishTimer();$('extras').hidden=true;$('downloadJob').hidden=true;$('elapsed').textContent='';$('localPreview').pause();$('localPreview').removeAttribute('src');$('localPreview').load();$('localPreview').hidden=true;$('previewBtn').textContent='معاينة المقطع الأصلي';if(previewURL)URL.revokeObjectURL(previewURL);if(downloadURL)URL.revokeObjectURL(downloadURL);previewURL=downloadURL=null;};
+$('previewBtn').onclick=()=>{if(!src)return;const v=$('localPreview');if(!v.hidden){v.pause();v.hidden=true;$('previewBtn').textContent='معاينة المقطع الأصلي';return}if(!previewURL){previewURL=URL.createObjectURL(src.f);v.src=previewURL}v.hidden=false;$('previewBtn').textContent='إخفاء المعاينة';};
+$('downloadJob').onclick=()=>{if(!job)return;if(!downloadURL)downloadURL=URL.createObjectURL(job);const a=document.createElement('a');a.href=downloadURL;a.download=job.name;document.body.append(a);a.click();a.remove();};
+$('cancelJob').onclick=()=>{selection++;stopWorker();job=null;finishTimer();prog(-1);$('go').disabled=true;$('elapsed').textContent='تم الإلغاء';msg('تم إلغاء التحويل. اختر المقطع مرة أخرى للبدء.','warn');};
 
 async function bytes(f,a,b){return new Uint8Array(await f.slice(a,b).arrayBuffer())}
 
@@ -92,7 +97,7 @@ const newWorker=()=>{stopWorker();wk=new Worker('conv/worker.js?v=20');return wk
 
 $('file').addEventListener('click',e=>{e.target.value=''});
 $('file').addEventListener('change',async e=>{
- const f=e.target.files[0];job=null;src=null;$('info').classList.add('hidden');prog(-1);
+ const f=e.target.files[0];const ticket=++selection;stopWorker();resetExtras();job=null;src=null;$('info').classList.add('hidden');prog(-1);
  if(!f)return;
  $('pickL').classList.add('has');$('fName').textContent=f.name;$('fSize').textContent='\u2066'+size(f.size)+'\u2069';msg('أقرأ المقطع…','ok');
  let info;
@@ -101,8 +106,10 @@ $('file').addEventListener('change',async e=>{
   if(!mb||mb.sz>268435456)throw new Error('bad');
   const d=new DataView((await bytes(f,mb.o,mb.o+mb.sz)).buffer);
   info=analyse(d,{t:'moov',o:0,p:mb.hd,e:mb.sz});
- }catch(err){msg(ERR[err.message]||'ما قدرت أقرأ هذا الملف. تأكد إنه فيديو MP4 أو MOV.','err');return}
- src={f,info};
+ }catch(err){if(ticket!==selection)return;msg(ERR[err.message]||'ما قدرت أقرأ هذا الملف. تأكد إنه فيديو MP4 أو MOV.','err');return}
+ if(ticket!==selection)return;
+ src={f,info};$('extras').hidden=false;$('bitrate').textContent=info.sec?'معدل البت التقريبي للملف: '+(f.size*8/info.sec/1e6).toFixed(2)+' Mbps':'';
+ started=Date.now();$('cancelJob').hidden=false;timer=setInterval(()=>{$('elapsed').textContent='الوقت المنقضي: '+fmt((Date.now()-started)/1000)},500);
  $('sRes').textContent=info.w+'×'+info.h;
  $('sFps').textContent=info.fps?Math.round(info.fps):'–';
  $('sDur').textContent=info.sec?fmt(info.sec):'–';
@@ -115,22 +122,22 @@ $('file').addEventListener('change',async e=>{
   if(src!==me)return;
   const r=ev.data;
   if(r.progress!==undefined){prog(r.progress);return}
-  stopWorker();prog(-1);
+  stopWorker();finishTimer();prog(-1);
   if(r.error){msg('ما قدرت أحوّل هذا المقطع. جرّب المقطع الأصلي من الكاميرا.','err');return}
-  const name=f.name.replace(/\.[^.]+$/,'')+'_60fps.mp4';
+  const name=f.name.replace(/\.[^.]+$/,'')+'_VYR.mp4';
   job=new File([r.blob],name,{type:'video/mp4'});
-  $('go').disabled=false;
+  $('go').disabled=false;$('downloadJob').hidden=false;$('elapsed').textContent='اكتمل التحويل خلال '+fmt((Date.now()-started)/1000);
   if(info.fps&&info.fps<50)msg('مقطعك '+Math.round(info.fps)+' إطار. الفائدة تجي من مقطع 60 إطار.','warn');
   else msg('جاهز.','ok');
  };
- w.onerror=()=>{if(src===me){stopWorker();prog(-1);msg('صار خطأ أثناء التحويل. حدّث الصفحة وجرّب مرة ثانية.','err')}};
+ w.onerror=()=>{if(src===me){stopWorker();finishTimer();prog(-1);msg('صار خطأ أثناء التحويل. حدّث الصفحة وجرّب مرة ثانية.','err')}};
  w.postMessage({file:f});
 });
 
 $('go').addEventListener('click',async()=>{
  if(!src)return;
  if(!job){msg('لحظة، المقطع يتجهّز…','ok');return}
- if(!(navigator.canShare&&navigator.canShare({files:[job]}))){msg('متصفحك ما يدعم الحفظ. افتح الموقع في Safari على الآيفون.','err');return}
+ if(!(navigator.canShare&&navigator.canShare({files:[job]}))){$('downloadJob').click();msg('تم طلب تحميل الملف. تحقق من التنزيلات.','ok');return}
  try{await navigator.share({files:[job]});msg('تم ✓','ok')}
  catch(e){msg(e.name==='AbortError'?'ما انحفظ. اضغط "حوّل واحفظ" مرة ثانية. إذا ما طلع لك "حفظ الفيديو"، فضّي مساحة في جوالك.':'ما قدر يحفظ. فضّي مساحة في جوالك وجرّب مرة ثانية.','warn')}
 });
