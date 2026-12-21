@@ -2,7 +2,7 @@
 
 محوّل 60 إطار: أداة تعمل داخل المتصفح تعيد كتابة توقيت مقطع 60 إطاراً ليظهر كـ 30 إطاراً بضعف المدة، بدون إعادة ضغط. النتيجة نفس أمر `ffmpeg -itsscale 2 -i IN -c copy OUT.mp4`. المقطع لا يغادر جهاز المستخدم.
 
-الموقع: https://balereoncodm.github.io/balereon/
+الموقع: https://vyr-store.github.io/VYR-ultra/
 
 ## المكونات
 
