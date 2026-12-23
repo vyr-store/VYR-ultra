@@ -126,7 +126,6 @@ $('file').addEventListener('change',async e=>{
   if(r.error){msg('ما قدرت أحوّل هذا المقطع. جرّب المقطع الأصلي من الكاميرا.','err');return}
   const name=f.name.replace(/\.[^.]+$/,'')+'_VYR.mp4';
   job=new File([r.blob],name,{type:'video/mp4'});
-  window.dispatchEvent(new Event('vyr:converted'));
   $('go').disabled=false;$('downloadJob').hidden=false;$('elapsed').textContent='اكتمل التحويل خلال '+fmt((Date.now()-started)/1000);
   if(info.fps&&info.fps<50)msg('مقطعك '+Math.round(info.fps)+' إطار. الفائدة تجي من مقطع 60 إطار.','warn');
   else msg('جاهز.','ok');
